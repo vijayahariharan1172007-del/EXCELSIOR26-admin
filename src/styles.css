@@ -15,3 +15,6 @@
 .asset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px;margin-top:16px}
 .asset-grid .editor{min-width:0}
 .asset-grid input[type=file]{width:100%;max-width:100%}
+
+.bottom{overflow-x:auto;justify-content:flex-start;scrollbar-width:thin}
+.bottom button{flex:0 0 auto;white-space:nowrap}
