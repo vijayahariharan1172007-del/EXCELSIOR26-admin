@@ -115,7 +115,17 @@ if(action==='payment_settings'){
       if(!raw.length||raw.length>3*1024*1024)return response(413,{ok:false,error:'Image must be 3 MB or smaller.'});
       const ext=match[1]==='image/jpeg'?'jpg':match[1].split('/')[1];
       const path=assetKey+'.'+ext;
-      const uploaded=await s.storage.from('excelsior-site-assets').upload(path,raw,{contentType:match[1],upsert:true,cacheControl:'31536000'});
+      const bucketName='excelsior-site-assets';
+      const bucketOptions={public:true,fileSizeLimit:3*1024*1024,allowedMimeTypes:['image/png','image/jpeg','image/webp']};
+      const existingBucket=await s.storage.getBucket(bucketName);
+      if(existingBucket.error){
+        const createdBucket=await s.storage.createBucket(bucketName,bucketOptions);
+        if(createdBucket.error&&!/already exists|duplicate/i.test(String(createdBucket.error.message||'')))throw createdBucket.error;
+      }else if(!existingBucket.data?.public){
+        const updatedBucket=await s.storage.updateBucket(bucketName,bucketOptions);
+        if(updatedBucket.error)throw updatedBucket.error;
+      }
+      const uploaded=await s.storage.from(bucketName).upload(path,raw,{contentType:match[1],upsert:true,cacheControl:'31536000'});
       if(uploaded.error)throw uploaded.error;
       const publicUrl=s.storage.from('excelsior-site-assets').getPublicUrl(path).data.publicUrl;
       const current=await s.from('site_content').select('content').eq('key','visual-assets').maybeSingle();
