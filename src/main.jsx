@@ -123,7 +123,7 @@ function PaymentSettings(){
   {file&&<small className="muted">Selected: {file.name}</small>}
   {err&&<Alert text={err}/>}
   {msg&&<div className="info">{msg}</div>}
-  <button className="primary" disabled={busy||!upi.trim()||!qr} onClick={save}>{busy?'Saving…':'Save payment settings'}</button>
+  <button className="primary" disabled={busy||!upi.trim()} onClick={save}>{busy?'Saving…':'Save payment settings'}</button>
  </Panel>
 }
 function Profiles(){const[d,setD]=useState(null),[q,setQ]=useState('');useEffect(()=>{call('profiles').then(x=>setD(x.data||[])).catch(()=>setD([]))},[]);const list=(d||[]).filter(x=>!q||Object.values(x).join(' ').toLowerCase().includes(q.toLowerCase()));return <Panel title="Participant Profiles"><div className="toolbar"><input placeholder="Search master ID, name, email or phone…" value={q} onChange={e=>setQ(e.target.value)}/></div>{!d?<Loading/>:<Table rows={list} fields={['master_id','full_name','email','phone','year','pre_payment_status','pre_registration_status','created_at']}/>}</Panel>}
