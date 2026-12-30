@@ -18,7 +18,8 @@ export default async function handler(request){
     const sender=String(process.env.GMAIL_SENDER||map.gmail_sender?.email||map.gmail_sender||'').trim();
     const pass=String(process.env.GMAIL_APP_PASSWORD||map.gmail_app_password?.password||map.gmail_app_password||'').trim();
     if(!sender||!pass) throw new Error('Gmail sender credentials are not configured on the server.');
-    const transporter=nodemailer.createTransport({service:'gmail',auth:{user:sender,pass}});\n    const base=String(process.env.PUBLIC_BASE_URL||map.public_base_url?.url||map.public_base_url||'https://epistemevmch.in').trim().replace(/\\/$/,'');
+    const transporter=nodemailer.createTransport({service:'gmail',auth:{user:sender,pass}});
+    const base=String(process.env.PUBLIC_BASE_URL||map.public_base_url?.url||map.public_base_url||'https://epistemevmch.in').trim().replace(/\\/$/,'');
     const rows=await s.from('qr_gmail_queue').select('id,master_id,recipient_email,subject,body_html,qr_credential_id').in('id',ids);
     if(rows.error) throw rows.error;
     const results=[];
