@@ -109,7 +109,7 @@ if(action==='payment_settings'){
       const assetKey=String(body.asset_key||'');
       if(!allowed.has(assetKey))return response(400,{ok:false,error:'Unknown visual asset slot.'});
       const dataUrl=String(body.data_url||'');
-      const match=dataUrl.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      const match=dataUrl.match(/^data:(image\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
       if(!match)return response(400,{ok:false,error:'Upload a PNG, JPG or WebP image.'});
       const raw=Buffer.from(match[2],'base64');
       if(!raw.length||raw.length>4*1024*1024)return response(413,{ok:false,error:'Image must be 4 MB or smaller.'});
