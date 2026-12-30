@@ -104,6 +104,30 @@ if(action==='payment_settings'){
       return response(200,{ok:true,url:signed.data.signedUrl,file_name:row.data.file_name||'abstract'});
     }
 
+    if(action==='site_asset_upload'){
+      const allowed=new Set(['home_hero','symposium_1','symposium_2','junior_quiz','senior_quiz','quip_wars','lokid_loaded']);
+      const assetKey=String(body.asset_key||'');
+      if(!allowed.has(assetKey))return response(400,{ok:false,error:'Unknown visual asset slot.'});
+      const dataUrl=String(body.data_url||'');
+      const match=dataUrl.match(/^data:(image\\/(?:png|jpeg|webp));base64,([A-Za-z0-9+/=]+)$/);
+      if(!match)return response(400,{ok:false,error:'Upload a PNG, JPG or WebP image.'});
+      const raw=Buffer.from(match[2],'base64');
+      if(!raw.length||raw.length>4*1024*1024)return response(413,{ok:false,error:'Image must be 4 MB or smaller.'});
+      const ext=match[1]==='image/jpeg'?'jpg':match[1].split('/')[1];
+      const path=assetKey+'.'+ext;
+      const uploaded=await s.storage.from('excelsior-site-assets').upload(path,raw,{contentType:match[1],upsert:true,cacheControl:'31536000'});
+      if(uploaded.error)throw uploaded.error;
+      const publicUrl=s.storage.from('excelsior-site-assets').getPublicUrl(path).data.publicUrl;
+      const current=await s.from('site_content').select('content').eq('key','visual-assets').maybeSingle();
+      if(current.error)throw current.error;
+      let assets={};try{assets=JSON.parse(current.data?.content||'{}')}catch{}
+      assets[assetKey]=publicUrl;
+      const saved=await s.from('site_content').upsert({key:'visual-assets',title:'EXCELSIOR Visual Assets',content:JSON.stringify(assets),enabled:true,updated_at:new Date().toISOString()},{onConflict:'key'}).select('key').single();
+      if(saved.error)throw saved.error;
+      await audit(ctx,'site_asset_upload',{asset_key:assetKey});
+      return response(200,{ok:true,asset_key:assetKey,url:publicUrl});
+    }
+
     if(action==='content_update'){
       const key=String(body.key);
       const r=await s.from('site_content').update({title:String(body.title||''),content:String(body.content||''),updated_at:new Date().toISOString()}).eq('key',key).select('*').maybeSingle();
