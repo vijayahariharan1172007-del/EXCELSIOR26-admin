@@ -29,7 +29,12 @@ if(action==='payment_settings'){
       try{
         const r=await s.from('site_content').select('key,title,content,enabled,updated_at').eq('key','payment_settings').limit(1);
         if(r.error) throw r.error;
-        return response(200,{ok:true,data:r.data?.[0]||{key:'payment_settings',title:'Payment Settings',content:JSON.stringify({upi_id:'',qr:''}),enabled:true}});
+        if(r.data?.[0]) return response(200,{ok:true,data:r.data[0]});
+        const legacy=await s.from('system_settings').select('value_json').eq('key','payment_upi_id').maybeSingle();
+        if(legacy.error) throw legacy.error;
+        const saved=legacy.data?.value_json;
+        const upi=typeof saved==='string'?saved:String(saved?.upi_id||saved?.value||'').trim();
+        return response(200,{ok:true,data:{key:'payment_settings',title:'Payment Settings',content:JSON.stringify({upi_id:upi,qr:''}),enabled:true}});
       }catch(e){
         console.error('payment_settings read failed:',e);
         return response(200,{ok:true,data:{key:'payment_settings',title:'Payment Settings',content:JSON.stringify({upi_id:'',qr:''}),enabled:true}});
@@ -50,7 +55,9 @@ if(action==='payment_settings'){
         updated_at:new Date().toISOString()
       },{onConflict:'key'}).select('key,title,content,enabled,updated_at').single();
       if(r.error) throw r.error;
-      await audit(ctx,'payment_settings_update',{upi_id:upi,qr_updated:true});
+      const legacy=await s.from('system_settings').upsert({key:'payment_upi_id',value_json:upi,updated_at:new Date().toISOString(),updated_by:ctx.admin.email},{onConflict:'key'});
+      if(legacy.error) throw legacy.error;
+      await audit(ctx,'payment_settings_update',{upi_id:upi,qr_updated:!!qr});
       return response(200,{ok:true,data:r.data});
     }
     if(reads[action]){
