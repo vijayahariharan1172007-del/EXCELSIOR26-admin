@@ -28,7 +28,8 @@ export default async function handler(request){
       const name=person.data?.full_name||row.master_id,email=person.data?.email||row.recipient_email;
       const cred=await s.from('qr_credentials').select('token').eq('id',row.qr_credential_id).maybeSingle();
       if(cred.error) throw cred.error;
-      const qr=await QRCode.toDataURL(JSON.stringify({master_id:row.master_id,token:cred.data?.token||''}),{width:320,margin:1});
+      if(!cred.data?.token)throw new Error('QR secret key is not available for '+row.master_id+'.');
+      const qr=await QRCode.toDataURL(String(cred.data.token),{width:320,margin:1,errorCorrectionLevel:'H'});
       const html=replaceAll(row.body_html,{name,master_id:row.master_id,email});
       const cid=`excelsior-qr-${row.id}@excelsior26`;
       const mail=await transporter.sendMail({from:sender,to:email,subject:replaceAll(row.subject,{name,master_id:row.master_id,email}),html:`<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${html}</div><p><img src="cid:${cid}" alt="Registration QR" width="320"></p>` ,attachments:[{filename:'excelsior26-qr.png',content:qr.split(',')[1],encoding:'base64',cid}]});
