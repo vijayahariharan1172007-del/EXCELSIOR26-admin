@@ -2,7 +2,8 @@ import crypto from 'node:crypto';
 import { response,authenticateAdmin,identifyAdmin,audit,sessionCookie,clearSessionCookie,client } from './_admin.js';
 function hashPassword(password){return crypto.createHash('sha256').update(String(password)).digest('hex')}
 function verifyPasswordHash(password,passwordHash){const a=Buffer.from(hashPassword(password)),b=Buffer.from(String(passwordHash||''));return a.length===b.length&&crypto.timingSafeEqual(a,b)}
-function operatorMeta(username){const i=Number(String(username||'').replace('exc26admin',''));if(!i||i<1||i>10)return null;return{username:'exc26admin'+String(i).padStart(2,'0'),display_name:'EXCELSIOR Admin '+String(i).padStart(2,'0'),role:i===1?'owner':'admin',email:i===1?'vijayahariharan1172007@gmail.com':'exc26admin'+String(i).padStart(2,'0')+'@excelsior26.local',phone:'',id:null,enabled:true};}
+function normalizeUsername(username){const value=String(username||'').trim().toLowerCase();return value==='vijayahariharan1172007@gmail.com'?'exc26admin01':value}
+function operatorMeta(username){username=normalizeUsername(username);const i=Number(String(username||'').replace('exc26admin',''));if(!i||i<1||i>10)return null;return{username:'exc26admin'+String(i).padStart(2,'0'),display_name:'EXCELSIOR Admin '+String(i).padStart(2,'0'),role:i===1?'owner':'admin',email:i===1?'vijayahariharan1172007@gmail.com':'exc26admin'+String(i).padStart(2,'0')+'@excelsior26.local',phone:'',id:null,enabled:true};}
 
 export async function POST(request){
   if(request.method!=='POST') return response(405,{ok:false,error:'POST required'});
@@ -26,7 +27,7 @@ export async function POST(request){
       return response(200,{ok:true,message:'Password changed successfully.'});
     }
     if(body.action==='logout') return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':clearSessionCookie()}});
-    const username=String(body.username||'').trim();
+    const username=normalizeUsername(body.username);
     const password=String(body.password||'');
     if(!username||!password)return response(400,{ok:false,error:'Username and password are required.'});
     const meta=operatorMeta(username);
