@@ -43,7 +43,7 @@ export async function identifyAdmin(request,username){
   if(!user)throw Object.assign(new Error('Invalid admin session.'),{status:401});
   if(username&&String(username).trim()!==user.username)throw Object.assign(new Error('Admin session/operator mismatch.'),{status:401});
   let s=null;try{const c=env();s=client(c.url,c.key,user.username);}catch(_e){}
-  const admin={username:user.username,display_name:user.display_name,role:user.role,email:user.username+'@excelsior26.local',phone:'',id:null,enabled:true};
+  const admin={username:user.username,display_name:user.display_name,role:user.role,email:user.username==='exc26admin01'?'vijayahariharan1172007@gmail.com':user.username+'@excelsior26.local',phone:'',id:null,enabled:true};
   return{admin,supabase:s,role:user.role};
 }
 
