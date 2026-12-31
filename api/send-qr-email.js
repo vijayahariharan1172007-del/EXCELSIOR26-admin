@@ -1,6 +1,7 @@
 import nodemailer from 'nodemailer';
+import crypto from 'node:crypto';
 
-import { response,requireAdmin,audit } from './_admin.js';
+import { response,identifyAdmin,audit } from './_admin.js';
 
 const replaceAll=(text,values)=>String(text||'').replace(/\\{\\{(name|master_id|email)\\}\\}/g,(_,k)=>values[k]??'');
 
@@ -8,7 +9,7 @@ export default async function handler(request){
   if(request.method!=='POST') return response(405,{ok:false,error:'POST required'});
   try{
     const body=await request.json().catch(()=>({}));
-    const ctx=await requireAdmin(request,'admin');
+    const ctx=await identifyAdmin(request,body.username);
     const ids=Array.isArray(body.queue_ids)?body.queue_ids.map(String):[];
     if(!ids.length) return response(400,{ok:false,error:'No queue records selected'});
     const s=ctx.supabase;
@@ -30,7 +31,7 @@ export default async function handler(request){
       const cred=await s.from('qr_credentials').select('token').eq('id',row.qr_credential_id).maybeSingle();
       if(cred.error) throw cred.error;
       if(!cred.data?.token)throw new Error('QR secret key is not available for '+row.master_id+'.');
-      const qrLink=base+'/master-qr.html?token='+encodeURIComponent(String(cred.data.token));
+      const view=signQrView(row.master_id);const qrLink=base+'/qr-code.html?view='+encodeURIComponent(view);
       const html=replaceAll(row.body_html,{name,master_id:row.master_id,email});
       const cid=`excelsior-qr-${row.id}@excelsior26`;
       const mail=await transporter.sendMail({from:sender,to:email,subject:replaceAll(row.subject,{name,master_id:row.master_id,email}),text:replaceAll(row.body_html,{name,master_id:row.master_id,email})+"\\n\\nOpen your private QR: "+qrLink+"\\nKeep this link private.",html:`<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${html}</div><p><a href="${qrLink}" style="display:inline-block;padding:14px 20px;background:#8cff9e;color:#061008;text-decoration:none;font-weight:700;border-radius:8px">OPEN PRIVATE QR</a></p><p>Keep this link private and show the QR only to an authorised EXCELSIOR'27 admin.</p>`})
