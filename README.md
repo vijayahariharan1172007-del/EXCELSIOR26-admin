@@ -1,6 +1,6 @@
-# EXCELSIOR'26 Admin Portal
+# EXCELSIOR'27 Admin Portal
 
-A separate React/Vite admin console for EXCELSIOR'26 using Supabase Database/Storage and Vercel Functions.
+A separate React/Vite admin console for EXCELSIOR'27 using Supabase Database/Storage and Vercel Functions.
 
 ## Admin access
 
@@ -17,7 +17,9 @@ The password values are not bundled into browser code. Put the generated credent
    - SUPABASE_URL
    - SUPABASE_SERVICE_ROLE_KEY
    - SUPABASE_PUBLISHABLE_KEY
-   - ADMIN_SESSION_SECRET
+   - ADMIN_SESSION_SECRET (at least 32 random characters)
+   - EMAIL_VERIFICATION_SECRET (must exactly match the public website's value)
+   - PUBLIC_BASE_URL (public participant website, e.g. https://marklxxxvi.netlify.app)
    - ADMIN_CREDENTIALS_JSON
    - GMAIL_SENDER
    - GMAIL_APP_PASSWORD
