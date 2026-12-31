@@ -12,6 +12,7 @@ export async function POST(request){
       return response(200,{ok:true,admin:ctx.admin});
     }
     if(!s) return response(503,{ok:false,error:'Supabase server connection is not configured. Add SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in the Vercel project environment, then redeploy.'});
+    if(['admin_create','admin_toggle','admin_credentials'].includes(action)&&ctx.role!=='owner')return response(403,{ok:false,error:'Only the owner can manage administrator accounts.'});
     await audit(ctx,'api_action',{action});
 
     if(action==='overview'){
@@ -178,7 +179,7 @@ if(action==='payment_settings'){
       const dataUrl=String(body.data_url||''); const name=String(body.name||'brochure.pdf');
       if(!dataUrl.startsWith('data:application/pdf;base64,')) return response(400,{ok:false,error:'Only PDF files are accepted'});
       const raw=Buffer.from(dataUrl.split(',')[1],'base64'); if(raw.length>50*1024*1024) return response(413,{ok:false,error:'Brochure exceeds the 50 MB limit'});
-      const path='brochure/excelsior26-brochure.pdf';
+      const path='brochure/excelsior27-brochure.pdf';
       const r=await s.storage.from('excelsior-brochure').upload(path,raw,{contentType:'application/pdf',upsert:true,cacheControl:'3600'});
       if(r.error) throw r.error;
       const pub=s.storage.from('excelsior-brochure').getPublicUrl(path);
