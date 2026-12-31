@@ -33,8 +33,8 @@ export async function POST(request){
     const meta=operatorMeta(username);
     if(!meta)return response(401,{ok:false,error:'Invalid username or password.'});
     const url=String(process.env.SUPABASE_URL||'https://rhglnkldrydvrfnrxirg.supabase.co').trim();
-    const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_DwN_VcnzkBqiABMr_1Sr_A_jhvJbASB').trim();
-    const store=client(url,key,username);
+    const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||'').trim();
+    if(!key)throw Object.assign(new Error('Server-only Supabase service role key is not configured.'),{status:503});const store=client(url,key,username);
     const stored=await store.from('admin_credentials').select('password_hash').eq('username',username).maybeSingle();
     if(stored.error)throw Object.assign(new Error('Password store unavailable.'),{status:503});
     let user=meta;
