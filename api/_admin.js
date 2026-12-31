@@ -16,7 +16,7 @@ const USERS=[
 
 const SESSION_COOKIE='exc26_admin_session';
 const SESSION_TTL=8*60*60;
-function secret(){return String(process.env.ADMIN_SESSION_SECRET||process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||'EXCELSIOR26-admin-session-secret-change-me')}
+function secret(){const value=String(process.env.ADMIN_SESSION_SECRET||'').trim();if(value.length<32)throw new Error('ADMIN_SESSION_SECRET must be configured with at least 32 characters.');return value}
 function hashPassword(password){return crypto.createHash('sha256').update(String(password)).digest('hex')}
 function sign(value){return crypto.createHmac('sha256',secret()).update(value).digest('base64url')}
 function issueSession(user){const payload=Buffer.from(JSON.stringify({u:user.username,e:Math.floor(Date.now()/1000)+SESSION_TTL})).toString('base64url');return payload+'.'+sign(payload)}
@@ -28,15 +28,15 @@ export function client(url,key,operator=''){return createClient(url,key,{auth:{p
 export function response(status,body,headers={}){return new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json','Cache-Control':'no-store',...headers}});}
 function env(){
   const url=String(process.env.SUPABASE_URL||'https://rhglnkldrydvrfnrxirg.supabase.co').trim();
-  const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_DwN_VcnzkBqiABMr_1Sr_A_jhvJbASB').trim();
-  if(!url||!key)throw new Error('Supabase connection is not configured.');
+  const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||'').trim();
+  if(!url||!key)throw new Error('SUPABASE_URL and server-only SUPABASE_SERVICE_ROLE_KEY are required.');
   return{url,key};
 }
 export async function identifyAdmin(request,username){
   const cookies=parseCookies(request),token=cookies[SESSION_COOKIE];
   if(!token)throw Object.assign(new Error('Admin login required.'),{status:401});
   const [payload,sig]=String(token).split('.');
-  if(!payload||!sig||!crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(sign(payload))))throw Object.assign(new Error('Invalid admin session.'),{status:401});
+  const expected=payload?sign(payload):'';if(!payload||!sig||sig.length!==expected.length||!crypto.timingSafeEqual(Buffer.from(sig),Buffer.from(expected)))throw Object.assign(new Error('Invalid admin session.'),{status:401});
   let data;try{data=JSON.parse(Buffer.from(payload,'base64url').toString('utf8'))}catch(_e){throw Object.assign(new Error('Invalid admin session.'),{status:401})}
   if(!data?.u||Number(data.e||0)<Math.floor(Date.now()/1000))throw Object.assign(new Error('Admin session expired. Please log in again.'),{status:401});
   const user=USERS.find(x=>x.username===data.u);
