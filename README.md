@@ -59,3 +59,8 @@ Copy `.env.example` to `.env` and fill the local values. Do not commit real secr
 - Service-role credentials stay server-side.
 - Private abstract files are served through expiring signed URLs.
 - Admin records remain available for operator metadata and audit trails.
+
+
+## EXCELSIOR'27 working branch
+
+The `excelsior27-admin-build` branch is the active EXCELSIOR'27 admin build. Do not deploy it until the required server-only environment variables are configured.
