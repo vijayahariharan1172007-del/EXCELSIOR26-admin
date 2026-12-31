@@ -3,7 +3,8 @@ import crypto from 'node:crypto';
 
 import { response,identifyAdmin,audit } from './_admin.js';
 
-const replaceAll=(text,values)=>String(text||'').replace(/\\{\\{(name|master_id|email)\\}\\}/g,(_,k)=>values[k]??'');
+const replaceAll=(text,values)=>String(text||'').replace(/{{(name|master_id|email)}}/g,(_,k)=>values[k]??'');
+function signQrView(masterId){const secret=String(process.env.EMAIL_VERIFICATION_SECRET||'').trim();if(secret.length<32)throw new Error('EMAIL_VERIFICATION_SECRET must match the public website environment and contain at least 32 characters.');const payload=Buffer.from(JSON.stringify({kind:'qr-view',masterId:String(masterId),exp:Date.now()+30*24*60*60*1000,nonce:crypto.randomBytes(12).toString('hex')})).toString('base64url');const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64url');return payload+'.'+signature;}
 
 export default async function handler(request){
   if(request.method!=='POST') return response(405,{ok:false,error:'POST required'});
@@ -20,7 +21,7 @@ export default async function handler(request){
     const pass=String(process.env.GMAIL_APP_PASSWORD||map.gmail_app_password?.password||map.gmail_app_password||'').trim();
     if(!sender||!pass) throw new Error('Gmail sender credentials are not configured on the server.');
     const transporter=nodemailer.createTransport({service:'gmail',auth:{user:sender,pass}});
-    const base=String(process.env.PUBLIC_BASE_URL||map.public_base_url?.url||map.public_base_url||'https://epistemevmch.in').trim().replace(/\/$/,'');
+    const base=String(process.env.PUBLIC_BASE_URL||map.public_base_url?.url||map.public_base_url||'https://marklxxxvi.netlify.app').trim().replace(/\/+$/,'');
     const rows=await s.from('qr_gmail_queue').select('id,master_id,recipient_email,subject,body_html,qr_credential_id').in('id',ids);
     if(rows.error) throw rows.error;
     const results=[];
@@ -33,8 +34,7 @@ export default async function handler(request){
       if(!cred.data?.token)throw new Error('QR secret key is not available for '+row.master_id+'.');
       const view=signQrView(row.master_id);const qrLink=base+'/qr-code.html?view='+encodeURIComponent(view);
       const html=replaceAll(row.body_html,{name,master_id:row.master_id,email});
-      const cid=`excelsior-qr-${row.id}@excelsior26`;
-      const mail=await transporter.sendMail({from:sender,to:email,subject:replaceAll(row.subject,{name,master_id:row.master_id,email}),text:replaceAll(row.body_html,{name,master_id:row.master_id,email})+"\\n\\nOpen your private QR: "+qrLink+"\\nKeep this link private.",html:`<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${html}</div><p><a href="${qrLink}" style="display:inline-block;padding:14px 20px;background:#8cff9e;color:#061008;text-decoration:none;font-weight:700;border-radius:8px">OPEN PRIVATE QR</a></p><p>Keep this link private and show the QR only to an authorised EXCELSIOR'27 admin.</p>`})
+      const mail=await transporter.sendMail({from:sender,to:email,subject:replaceAll(row.subject,{name,master_id:row.master_id,email}),text:replaceAll(row.body_html,{name,master_id:row.master_id,email})+"\n\nOpen your private QR: "+qrLink+"\nKeep this link private.",html:`<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${html}</div><p><a href="${qrLink}" style="display:inline-block;padding:14px 20px;background:#8cff9e;color:#061008;text-decoration:none;font-weight:700;border-radius:8px">OPEN PRIVATE QR</a></p><p>Keep this link private and show the QR only to an authorised EXCELSIOR'27 admin.</p>`})
       await s.from('qr_gmail_queue').update({status:'sent',sent_at:new Date().toISOString(),error_message:null}).eq('id',row.id);
       await s.from('qr_credentials').update({last_sent_at:new Date().toISOString(),sent_count:(cred.data?.sent_count||0)+1}).eq('id',row.qr_credential_id);
       results.push({id:row.id,messageId:mail.messageId,status:'sent'});
