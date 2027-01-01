@@ -25,7 +25,7 @@ export async function POST(request){
 
     const reads={audit_logs:'admin_audit',admin_credentials:'admin_accounts',brochure_info:'site_content',master_list:'master_registrations',event_list:'event_registrations',abstract_list:'abstract_submissions',profiles:'master_registrations',admins:'admin_accounts',site_content:'site_content',event_config:'registration_portals',team_members:'event_team_members',qr_queue:'qr_gmail_queue',qr_logs:'qr_verifications'};
     if(action==='admin_credentials'){ return response(200,{ok:true,data:[{username:'exc26admin01',display_name:'Vijayahariharan',role:'owner'},{username:'exc26admin02',display_name:'Thangalakshmi',role:'admin'},{username:'exc26admin03',display_name:'Prabhanjani',role:'admin'},{username:'exc26admin04',display_name:'Arundhathi',role:'admin'},{username:'exc26admin05',display_name:'Sujay',role:'admin'},{username:'exc26admin06',display_name:'Sriraam',role:'admin'},{username:'exc26admin07',display_name:'Thejeswini',role:'admin'},{username:'exc26admin08',display_name:'Dr. Rajukumaran — Faculty',role:'admin'},{username:'exc26admin09',display_name:'Admin 09',role:'admin'},{username:'exc26admin10',display_name:'Admin 10',role:'admin'}]}); }
-    if(action==='brochure_info'){ const url=s.storage.from('excelsior-brochure').getPublicUrl('brochure/excelsior26-brochure.pdf'); return response(200,{ok:true,url:url.data.publicUrl}); }
+    if(action==='brochure_info'){ const url=s.storage.from('excelsior-brochure').getPublicUrl('brochure/excelsior27-brochure.pdf'); return response(200,{ok:true,url:url.data.publicUrl}); }
 if(action==='payment_settings'){
       try{
         const r=await s.from('site_content').select('key,title,content,enabled,updated_at').eq('key','payment_settings').limit(1);
@@ -148,7 +148,7 @@ if(action==='payment_settings'){
 
     if(action==='content_update'){
       const key=String(body.key);
-      const r=await s.from('site_content').update({title:String(body.title||''),content:String(body.content||''),updated_at:new Date().toISOString()}).eq('key',key).select('*').maybeSingle();
+      const r=await s.from('site_content').upsert({key,title:String(body.title||''),content:String(body.content||''),enabled:true,updated_at:new Date().toISOString()},{onConflict:'key'}).select('*').single();
       if(r.error) throw r.error; await audit(ctx,'site_content_update',{key}); return response(200,{ok:true,data:r.data});
     }
 
@@ -189,7 +189,7 @@ if(action==='payment_settings'){
 
     if(action==='qr_prepare'){
       const ids=Array.isArray(body.master_ids)?body.master_ids.map(String):[];
-      if(!ids.length) return response(400,{ok:false,error:'No recipients selected'});
+      if(!ids.length) return response(400,{ok:false,error:'No recipients selected'});\n      if(ids.length>100) return response(400,{ok:false,error:'Send QR emails in batches of 100 or fewer.'});
       const people=await s.from('master_registrations').select('id,master_id,full_name,email,pre_registration_status,pre_payment_status').in('id',ids);
       if(people.error) throw people.error;
       const out=[];
@@ -203,7 +203,7 @@ if(action==='payment_settings'){
     }
 
     if(action==='qr_queue'){
-      const recipients=Array.isArray(body.recipients)?body.recipients:[]; if(!recipients.length) return response(400,{ok:false,error:'No recipients'});
+      const recipients=Array.isArray(body.recipients)?body.recipients:[]; if(!recipients.length) return response(400,{ok:false,error:'No recipients'});\n      if(recipients.length>100) return response(400,{ok:false,error:'Send QR emails in batches of 100 or fewer.'});
       const rows=recipients.map(x=>({qr_credential_id:x.qr_credential_id||null,master_id:String(x.master_id),recipient_email:String(x.email),subject:String(body.subject||''),body_html:String(body.body_html||''),status:'approved',approved_at:new Date().toISOString(),approved_by:ctx.admin.email}));
       const r=await s.from('qr_gmail_queue').insert(rows).select('id,master_id,recipient_email,status'); if(r.error) throw r.error;
       await audit(ctx,'qr_queue_created',{count:rows.length}); return response(200,{ok:true,data:r.data});
