@@ -21,7 +21,7 @@ async function signQrView(s,masterId){
   secret=String(secret||process.env.EMAIL_VERIFICATION_SECRET||'').trim();
   if(!secret)throw new Error('EMAIL_VERIFICATION_SECRET is not configured in the public website or admin environment.');
   const payload=Buffer.from(JSON.stringify({kind:'qr-view',masterId:String(masterId),exp:Date.now()+30*24*60*60*1000,nonce:crypto.randomBytes(12).toString('hex')})).toString('base64url');
-  const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64').replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+  const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64url');
   return payload+'.'+signature;
 }
 
