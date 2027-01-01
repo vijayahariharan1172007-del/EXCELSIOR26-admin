@@ -74,6 +74,16 @@ if(action==='payment_settings'){
       if(r.error) throw r.error; await audit(ctx,'master_review',{id,status,master_id:r.data?.master_id||null}); return response(200,{ok:true,data:r.data});
     }
 
+    if(action==='master_payment_review'){
+      const id=String(body.id||''),status=String(body.status||'');
+      if(!['approved','rejected','pending'].includes(status))return response(400,{ok:false,error:'Invalid master payment status.'});
+      const r=await s.from('master_registrations').update({pre_payment_status:status,updated_at:new Date().toISOString()}).eq('id',id).select('id,master_id,pre_payment_status,pre_utr').maybeSingle();
+      if(r.error)throw r.error;
+      if(!r.data)return response(404,{ok:false,error:'Master registration not found.'});
+      await audit(ctx,'master_payment_review',{id,status,master_id:r.data.master_id||null});
+      return response(200,{ok:true,data:r.data});
+    }
+
     if(action==='event_review'){
       const id=String(body.id),status=String(body.status);
       if(!['approved','rejected','pending'].includes(status)) return response(400,{ok:false,error:'Invalid event status'});
