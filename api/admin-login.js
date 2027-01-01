@@ -17,7 +17,7 @@ export async function POST(request){
   }
   const s=db();
   const email=String(body.email||'').trim().toLowerCase();
-  if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email))return response(400,{ok:false,error:'Enter a valid Gmail address.'});
+  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))return response(400,{ok:false,error:'Enter a valid Gmail address.'});
   if(action==='request_otp'){
    const account=await s.from('admin_accounts').select('id,email,display_name,enabled').eq('email',email).eq('enabled',true).maybeSingle();
    if(account.error)throw account.error;
