@@ -216,10 +216,15 @@ if(action==='payment_settings'){
       let result='invalid',reason='QR credential not found';
       if(q.data&&q.data.qr_status==='active'){
         const used=await s.from('qr_verifications').select('id').eq('verification_id',token).maybeSingle();
-        if(used.data){result='already-used';reason='This QR has already been verified.'}else{result='valid';reason='QR credential is valid.'}
+        if(used.error)throw used.error;
+        if(used.data){result='already-used';reason='This QR has already been verified.';}
+        else{
+          const log=await s.from('qr_verifications').insert({verification_id:token,event_code:body.event_code||null,result:'valid',reason:'QR credential is valid.',verified_by:ctx.admin.email,verified_role:'admin',metadata:{master_id:q.data.master_id}}).select('id').maybeSingle();
+          if(log.error&&log.error.code==='23505'){result='already-used';reason='This QR has already been verified.';}
+          else if(log.error)throw log.error;
+          else{result='valid';reason='QR credential is valid.';}
+        }
       }
-      const log=await s.from('qr_verifications').insert({verification_id:token,event_code:body.event_code||null,result,reason,verified_by:ctx.admin.email,verified_role:'admin',metadata:{master_id:q.data?.master_id||null}});
-      if(log.error) throw log.error;
       await audit(ctx,'qr_validate',{result,master_id:q.data?.master_id||null});
       return response(200,{ok:true,result,reason,master_id:q.data?.master_id||null});
     }
