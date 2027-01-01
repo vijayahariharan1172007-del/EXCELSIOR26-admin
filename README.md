@@ -1,6 +1,6 @@
-# EXCELSIOR'26 Admin Portal
+# EXCELSIOR'27 Admin Portal
 
-A separate React/Vite admin console for EXCELSIOR'26 using Supabase Database/Storage and Vercel Functions.
+A separate React/Vite admin console for EXCELSIOR'27 using Supabase Database/Storage and Vercel Functions.
 
 ## Admin access
 
@@ -37,7 +37,7 @@ Every authenticated admin API action is recorded in `admin_audit` with the opera
 
 ## Included admin areas
 
-Overview, Pre-Registration Review, Event Registration, Profiles, Abstract Review + secure download, Brochure, Contact/site content, QR Gmail, QR Scanner, and Admin Management.
+Overview, Pre-Registration Review, Event Registration, Profiles, Abstract Review + secure download, Brochure, Contact/site content editor, Email Delivery Monitor, QR Gmail, QR Scanner, and Admin Management.
 
 ## Local development
 

@@ -22,9 +22,9 @@ export async function POST(request){
       return response(200,{ok:true,counts:counts.map(x=>x.count||0),events:events.data||[],admin:ctx.admin});
     }
 
-    const reads={audit_logs:'admin_audit',admin_credentials:'admin_accounts',brochure_info:'site_content',master_list:'master_registrations',event_list:'event_registrations',abstract_list:'abstract_submissions',profiles:'master_registrations',admins:'admin_accounts',site_content:'site_content',event_config:'registration_portals',team_members:'event_team_members',qr_queue:'qr_gmail_queue',qr_logs:'qr_verifications'};
+    const reads={audit_logs:'admin_audit',admin_credentials:'admin_accounts',brochure_info:'site_content',master_list:'master_registrations',event_list:'event_registrations',abstract_list:'abstract_submissions',profiles:'master_registrations',admins:'admin_accounts',site_content:'site_content',text_overrides:'site_text_overrides',event_config:'registration_portals',team_members:'event_team_members',qr_queue:'qr_gmail_queue',email_queue:'outbound_email_queue',qr_logs:'qr_verifications'};
     if(action==='admin_credentials'){ return response(200,{ok:true,data:[{username:'exc26admin01',display_name:'Vijayahariharan',role:'owner'},{username:'exc26admin02',display_name:'Thangalakshmi',role:'admin'},{username:'exc26admin03',display_name:'Prabhanjani',role:'admin'},{username:'exc26admin04',display_name:'Arundhathi',role:'admin'},{username:'exc26admin05',display_name:'Sujay',role:'admin'},{username:'exc26admin06',display_name:'Sriraam',role:'admin'},{username:'exc26admin07',display_name:'Thejeswini',role:'admin'},{username:'exc26admin08',display_name:'Dr. Rajukumaran — Faculty',role:'admin'},{username:'exc26admin09',display_name:'Admin 09',role:'admin'},{username:'exc26admin10',display_name:'Admin 10',role:'admin'}]}); }
-    if(action==='brochure_info'){ const url=s.storage.from('excelsior-brochure').getPublicUrl('brochure/excelsior26-brochure.pdf'); return response(200,{ok:true,url:url.data.publicUrl}); }
+    if(action==='brochure_info'){ const url=s.storage.from('excelsior-brochure').getPublicUrl('brochure.pdf'); return response(200,{ok:true,url:url.data.publicUrl}); }
 if(action==='payment_settings'){
       try{
         const r=await s.from('site_content').select('key,title,content,enabled,updated_at').eq('key','payment_settings').limit(1);
@@ -63,7 +63,8 @@ if(action==='payment_settings'){
     if(reads[action]){
       const table=reads[action];
       let q=s.from(table).select('*').limit(1000);
-      if(table!=='admin_accounts') q=q.order('created_at',{ascending:false});
+      if(table==='site_text_overrides') q=q.order('updated_at',{ascending:false});
+      else if(table!=='admin_accounts') q=q.order('created_at',{ascending:false});
       const r=await q; if(r.error) throw r.error;
       return response(200,{ok:true,data:r.data||[]});
     }
@@ -112,7 +113,7 @@ if(action==='payment_settings'){
     }
 
     if(action==='site_asset_upload'){
-      const allowed=new Set(['home_hero','symposium_1','symposium_2','junior_quiz','senior_quiz','quip_wars','lokid_loaded']);
+      const allowed=new Set(['home_hero','symposium_1','symposium_2','junior_quiz','senior_quiz','quip_wars','lokid_loaded','surprise_games']);
       const assetKey=String(body.asset_key||'');
       if(!allowed.has(assetKey))return response(400,{ok:false,error:'Unknown visual asset slot.'});
       const dataUrl=String(body.data_url||'');
@@ -145,9 +146,46 @@ if(action==='payment_settings'){
       return response(200,{ok:true,asset_key:assetKey,url:publicUrl});
     }
 
-    if(action==='content_update'){
+    if(action==='outbound_email_resend'){
+      const id=String(body.id||'').trim();
+      if(!id)return response(400,{ok:false,error:'Email queue ID is required.'});
+      const current=await s.from('outbound_email_queue').select('id,status,recipient_email,subject').eq('id',id).maybeSingle();
+      if(current.error)throw current.error;
+      if(!current.data)return response(404,{ok:false,error:'Email queue item not found.'});
+      if(current.data.status!=='failed')return response(409,{ok:false,error:'Only failed emails can be manually resent.'});
+      const saved=await s.from('outbound_email_queue').update({status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),last_error:null,admin_notified_at:null}).eq('id',id).eq('status','failed').select('id,status,recipient_email,subject').maybeSingle();
+      if(saved.error)throw saved.error;
+      if(!saved.data)return response(409,{ok:false,error:'The email status changed before it could be requeued. Refresh and try again.'});
+      await audit(ctx,'outbound_email_resend',{id,recipient_email:current.data.recipient_email,subject:current.data.subject});
+      return response(200,{ok:true,data:saved.data,message:'Email requeued. The scheduled Gmail worker will retry it.'});
+    }
+
+    if(action==='text_override_save'){
+      const page_key=String(body.page_key||'').trim();
+      const selector=String(body.selector||'').trim();
+      const text_index=Number(body.text_index||0);
+      const value=String(body.value??'');
+      if(!/^[a-z0-9_-]{1,40}$/i.test(page_key))return response(400,{ok:false,error:'Use a valid page key such as events or registration.'});
+      if(!selector||selector.length>500)return response(400,{ok:false,error:'A CSS selector is required (maximum 500 characters).'});
+      if(!Number.isInteger(text_index)||text_index<0||text_index>100)return response(400,{ok:false,error:'Text node index must be between 0 and 100.'});
+      const r=await s.from('site_text_overrides').upsert({page_key,selector,text_index,value,updated_at:new Date().toISOString(),updated_by:ctx.admin.email},{onConflict:'page_key,selector,text_index'}).select('*').single();
+      if(r.error)throw r.error;
+      await audit(ctx,'site_text_override_save',{page_key,selector,text_index});
+      return response(200,{ok:true,data:r.data});
+    }
+
+    if(action==='text_override_delete'){
+      const page_key=String(body.page_key||'').trim(),selector=String(body.selector||'').trim(),text_index=Number(body.text_index||0);
+      if(!/^[a-z0-9_-]{1,40}$/i.test(page_key)||!selector||!Number.isInteger(text_index)||text_index<0)return response(400,{ok:false,error:'Invalid text override key.'});
+      const r=await s.from('site_text_overrides').delete().eq('page_key',page_key).eq('selector',selector).eq('text_index',text_index);
+      if(r.error)throw r.error;
+      await audit(ctx,'site_text_override_delete',{page_key,selector,text_index});
+      return response(200,{ok:true});
+    }
+
+    if(action==='content_create'){\n      const key=String(body.key||'').trim();const title=String(body.title||'').trim();if(!/^[a-z0-9][a-z0-9._-]{1,79}$/i.test(key)||!title)return response(400,{ok:false,error:'A valid unique key and title are required.'});const r=await s.from('site_content').insert({key,title,content:String(body.content||''),enabled:body.enabled!==false}).select('*').single();if(r.error)throw r.error;await audit(ctx,'site_content_create',{key});return response(200,{ok:true,data:r.data});\n    }\n\n    if(action==='content_update'){
       const key=String(body.key);
-      const r=await s.from('site_content').update({title:String(body.title||''),content:String(body.content||''),updated_at:new Date().toISOString()}).eq('key',key).select('*').maybeSingle();
+      const r=await s.from('site_content').upsert({key,title:String(body.title||''),content:String(body.content||''),enabled:body.enabled!==false,updated_at:new Date().toISOString()},{onConflict:'key'}).select('*').single();
       if(r.error) throw r.error; await audit(ctx,'site_content_update',{key}); return response(200,{ok:true,data:r.data});
     }
 
@@ -178,7 +216,7 @@ if(action==='payment_settings'){
       const dataUrl=String(body.data_url||''); const name=String(body.name||'brochure.pdf');
       if(!dataUrl.startsWith('data:application/pdf;base64,')) return response(400,{ok:false,error:'Only PDF files are accepted'});
       const raw=Buffer.from(dataUrl.split(',')[1],'base64'); if(raw.length>50*1024*1024) return response(413,{ok:false,error:'Brochure exceeds the 50 MB limit'});
-      const path='brochure/excelsior26-brochure.pdf';
+      const path='brochure.pdf';
       const r=await s.storage.from('excelsior-brochure').upload(path,raw,{contentType:'application/pdf',upsert:true,cacheControl:'3600'});
       if(r.error) throw r.error;
       const pub=s.storage.from('excelsior-brochure').getPublicUrl(path);
