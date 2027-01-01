@@ -4,6 +4,18 @@ function hashPassword(password){const salt=crypto.randomBytes(16);const derived=
 function verifyPasswordHash(password,passwordHash){const stored=String(passwordHash||'');if(stored.startsWith('scrypt$')){const parts=stored.split('$');if(parts.length!==3)return false;try{const salt=Buffer.from(parts[1],'hex'),expected=Buffer.from(parts[2],'hex');if(salt.length!==16||expected.length!==64)return false;return crypto.timingSafeEqual(crypto.scryptSync(String(password),salt,64),expected)}catch{return false}}const actual=Buffer.from(crypto.createHash('sha256').update(String(password)).digest('hex'));const expected=Buffer.from(stored);return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected)}
 function normalizeUsername(username){const value=String(username||'').trim().toLowerCase();return value==='vijayahariharan1172007@gmail.com'?'exc26admin01':value}
 function operatorMeta(username){username=normalizeUsername(username);const i=Number(String(username||'').replace('exc26admin',''));if(!i||i<1||i>10)return null;return{username:'exc26admin'+String(i).padStart(2,'0'),display_name:'EXCELSIOR Admin '+String(i).padStart(2,'0'),role:i===1?'owner':'admin',email:i===1?'vijayahariharan1172007@gmail.com':'exc26admin'+String(i).padStart(2,'0')+'@excelsior26.local',phone:'',id:null,enabled:true};}
+const ADMIN_DIRECTORY=[
+ {email:'vijayahariharan1172007@gmail.com',display_name:'Vijayahariharan',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin02@excelsior26.local',display_name:'Thangalakshmi',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin03@excelsior26.local',display_name:'Prabhanjani',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin04@excelsior26.local',display_name:'Arundhathi',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin05@excelsior26.local',display_name:'Sujay',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin06@excelsior26.local',display_name:'Sriraam',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin07@excelsior26.local',display_name:'Thejeswini',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin08@excelsior26.local',display_name:'Dr. Rajukumaran — Faculty',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin09@excelsior26.local',display_name:'Admin 09',enabled:true,created_by:'system:bootstrap'},
+ {email:'exc26admin10@excelsior26.local',display_name:'Admin 10',enabled:true,created_by:'system:bootstrap'}
+];
 
 export async function POST(request){
   if(request.method!=='POST') return response(405,{ok:false,error:'POST required'});
@@ -50,6 +62,8 @@ export async function POST(request){
       if(boot.error)throw Object.assign(new Error('Password store could not be initialized.'),{status:503});
     }
     const admin=user;
+    const seeded=await store.from('admin_accounts').upsert(ADMIN_DIRECTORY,{onConflict:'email',ignoreDuplicates:true});
+    if(seeded.error)throw Object.assign(new Error('Administrator directory could not be initialized.'),{status:503});
     const account=await store.from('admin_accounts').select('id,enabled').eq('email',admin.email).maybeSingle();
     if(account.error)throw Object.assign(new Error('Administrator status could not be verified.'),{status:503});
     if(account.data?.enabled===false)throw Object.assign(new Error('This administrator account has been disabled. Contact the owner.'),{status:403});
