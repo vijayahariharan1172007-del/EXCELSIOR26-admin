@@ -4,6 +4,15 @@ import crypto from 'node:crypto';
 import { response,identifyAdmin,audit } from './_admin.js';
 
 const replaceAll=(text,values)=>String(text||'').replace(/{{(name|master_id|email)}}/g,(_,k)=>values[k]??'');
+function readSetting(value){
+  if(value&&typeof value==='object'&&value.encrypted===true){
+    const encryptionSecret=String(process.env.CONFIG_ENCRYPTION_SECRET||'').trim();
+    if(!encryptionSecret)throw new Error('CONFIG_ENCRYPTION_SECRET is required to read encrypted Gmail settings.');
+    try{const key=crypto.createHash('sha256').update(encryptionSecret).digest();const decipher=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(value.iv,'base64url'));decipher.setAuthTag(Buffer.from(value.tag,'base64url'));return Buffer.concat([decipher.update(Buffer.from(value.data,'base64url')),decipher.final()]).toString('utf8')}catch{throw new Error('Unable to decrypt Gmail settings. Check CONFIG_ENCRYPTION_SECRET.')}
+  }
+  if(value&&typeof value==='object')return value.value??value.secret??value;
+  return value;
+}
 async function signQrView(s,masterId){
   const row=await s.from('system_settings').select('value_json').eq('key','email_verification_secret').maybeSingle();
   if(row.error)throw row.error;
@@ -36,11 +45,11 @@ export default async function handler(request){
     const settings=await s.from('system_settings').select('key,value_json').in('key',['gmail_sender','gmail_app_password','public_base_url']);
     if(settings.error) throw settings.error;
     const map=Object.fromEntries((settings.data||[]).map(x=>[x.key,x.value_json]));
-    const sender=String(process.env.GMAIL_SENDER||map.gmail_sender?.email||map.gmail_sender||'').trim();
-    const pass=String(process.env.GMAIL_APP_PASSWORD||map.gmail_app_password?.password||map.gmail_app_password||'').trim();
+    const sender=String(process.env.GMAIL_SENDER||readSetting(map.gmail_sender?.email??map.gmail_sender)||'').trim();
+    const pass=String(process.env.GMAIL_APP_PASSWORD||readSetting(map.gmail_app_password?.password??map.gmail_app_password)||'').trim();
     if(!sender||!pass) throw new Error('Gmail sender credentials are not configured on the server.');
     const transporter=nodemailer.createTransport({service:'gmail',auth:{user:sender,pass}});
-    const base=String(process.env.PUBLIC_BASE_URL||map.public_base_url?.url||map.public_base_url||'https://marklxxxvi.netlify.app').trim().replace(/\/+$/,'');
+    const base=String(process.env.PUBLIC_BASE_URL||readSetting(map.public_base_url?.url??map.public_base_url)||'https://marklxxxvi.netlify.app').trim().replace(/\/+$/,'');
     const rows=await s.from('qr_gmail_queue').select('id,master_id,recipient_email,subject,body_html,qr_credential_id').in('id',ids);
     if(rows.error) throw rows.error;
     const results=[];
