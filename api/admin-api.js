@@ -147,7 +147,7 @@ if(action==='payment_settings'){
 
     if(action==='content_create'){\n      const key=String(body.key||'').trim();const title=String(body.title||'').trim();if(!/^[a-z0-9][a-z0-9._-]{1,79}$/i.test(key)||!title)return response(400,{ok:false,error:'A valid unique key and title are required.'});const r=await s.from('site_content').insert({key,title,content:String(body.content||''),enabled:body.enabled!==false}).select('*').single();if(r.error)throw r.error;await audit(ctx,'site_content_create',{key});return response(200,{ok:true,data:r.data});\n    }\n\n    if(action==='content_update'){
       const key=String(body.key);
-      const r=await s.from('site_content').update({title:String(body.title||''),content:String(body.content||''),updated_at:new Date().toISOString()}).eq('key',key).select('*').maybeSingle();
+      const r=await s.from('site_content').update({title:String(body.title||''),content:String(body.content||''),enabled:body.enabled!==false,updated_at:new Date().toISOString()}).eq('key',key).select('*').maybeSingle();
       if(r.error) throw r.error; await audit(ctx,'site_content_update',{key}); return response(200,{ok:true,data:r.data});
     }
 
