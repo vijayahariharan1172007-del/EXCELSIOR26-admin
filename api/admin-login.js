@@ -1,56 +1,44 @@
 import crypto from 'node:crypto';
-import { response,authenticateAdmin,identifyAdmin,audit,sessionCookie,clearSessionCookie,client } from './_admin.js';
-function hashPassword(password){return crypto.createHash('sha256').update(String(password)).digest('hex')}
-function verifyPasswordHash(password,passwordHash){const a=Buffer.from(hashPassword(password)),b=Buffer.from(String(passwordHash||''));return a.length===b.length&&crypto.timingSafeEqual(a,b)}
-function normalizeUsername(username){const value=String(username||'').trim().toLowerCase();return value==='vijayahariharan1172007@gmail.com'?'exc26admin01':value}
-function operatorMeta(username){username=normalizeUsername(username);const i=Number(String(username||'').replace('exc26admin',''));if(!i||i<1||i>10)return null;return{username:'exc26admin'+String(i).padStart(2,'0'),display_name:'EXCELSIOR Admin '+String(i).padStart(2,'0'),role:i===1?'owner':'admin',email:i===1?'vijayahariharan1172007@gmail.com':'exc26admin'+String(i).padStart(2,'0')+'@excelsior26.local',phone:'',id:null,enabled:true};}
+import nodemailer from 'nodemailer';
+import { response,client,sessionCookie,clearSessionCookie,audit } from './_admin.js';
 
+function otpHash(email,code){const secret=String(process.env.ADMIN_SESSION_SECRET||'');if(secret.length<32)throw new Error('ADMIN_SESSION_SECRET must be configured with at least 32 characters.');return crypto.createHmac('sha256',secret).update(email.toLowerCase()+':'+code).digest('hex')}
+function timingSafeHex(a,b){const x=Buffer.from(String(a||''),'hex'),y=Buffer.from(String(b||''),'hex');return x.length===y.length&&x.length>0&&crypto.timingSafeEqual(x,y)}
+function db(){const url=String(process.env.SUPABASE_URL||'https://rhglnkldrydvrfnrxirg.supabase.co').trim();const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||'').trim();if(!key)throw new Error('Supabase server connection is not configured.');return client(url,key)}
+async function gmail(s){let sender=String(process.env.GMAIL_SENDER||'').trim(),pass=String(process.env.GMAIL_APP_PASSWORD||'').trim();if(!sender||!pass){const q=await s.from('system_settings').select('key,value_json').in('key',['gmail_sender','gmail_app_password']);if(q.error)throw q.error;const map=Object.fromEntries((q.data||[]).map(x=>[x.key,x.value_json]));sender=sender||String(map.gmail_sender?.email||map.gmail_sender||'').trim();pass=pass||String(map.gmail_app_password?.password||map.gmail_app_password||'').trim()}if(!sender||!pass)throw Object.assign(new Error('Gmail OTP delivery is not configured. Add GMAIL_SENDER and GMAIL_APP_PASSWORD to the admin server environment.'),{status:503});return{sender,transporter:nodemailer.createTransport({service:'gmail',auth:{user:sender,pass}})}}
 export async function POST(request){
-  if(request.method!=='POST') return response(405,{ok:false,error:'POST required'});
-  try{
-    const body=await request.json().catch(()=>({}));
-    if(body.action==='session'){const ctx=await identifyAdmin(request,body.username);return response(200,{ok:true,admin:ctx.admin});}
-    if(body.action==='change_password'){
-      const ctx=await identifyAdmin(request,body.username);
-      const current=String(body.currentPassword||'');
-      const next=String(body.newPassword||'');
-      if(next.length<8)return response(400,{ok:false,error:'New password must be at least 8 characters.'});
-      if(next.length>128)return response(400,{ok:false,error:'New password is too long.'});
-      if(!current)return response(400,{ok:false,error:'Current password is required.'});
-      const q=await ctx.supabase.from('admin_credentials').select('password_hash').eq('username',ctx.admin.username).maybeSingle();
-      if(q.error)throw Object.assign(new Error('Password store unavailable.'),{status:503});
-      if(!q.data?.password_hash||!verifyPasswordHash(current,q.data.password_hash))throw Object.assign(new Error('Current password is incorrect.'),{status:401});
-      if(verifyPasswordHash(next,q.data.password_hash))return response(400,{ok:false,error:'New password must be different from the current password.'});
-      const u=await ctx.supabase.from('admin_credentials').update({password_hash:hashPassword(next),updated_at:new Date().toISOString()}).eq('username',ctx.admin.username);
-      if(u.error)throw Object.assign(new Error('Password could not be changed.'),{status:500});
-      await audit(ctx,'admin_password_changed',{});
-      return response(200,{ok:true,message:'Password changed successfully.'});
-    }
-    if(body.action==='logout') return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':clearSessionCookie()}});
-    const username=normalizeUsername(body.username);
-    const password=String(body.password||'');
-    if(!username||!password)return response(400,{ok:false,error:'Username and password are required.'});
-    const meta=operatorMeta(username);
-    if(!meta)return response(401,{ok:false,error:'Invalid username or password.'});
-    const url=String(process.env.SUPABASE_URL||'https://rhglnkldrydvrfnrxirg.supabase.co').trim();
-    const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_DwN_VcnzkBqiABMr_1Sr_A_jhvJbASB').trim();
-    const store=client(url,key,username);
-    const stored=await store.from('admin_credentials').select('password_hash').eq('username',username).maybeSingle();
-    if(stored.error)throw Object.assign(new Error('Password store unavailable.'),{status:503});
-    let user=meta;
-    if(stored.data?.password_hash){
-      if(!verifyPasswordHash(password,stored.data.password_hash))throw Object.assign(new Error('Invalid username or password.'),{status:401});
-    }else{
-      user=authenticateAdmin(username,password);
-      const boot=await store.from('admin_credentials').insert({username,password_hash:hashPassword(password)});
-      if(boot.error)throw Object.assign(new Error('Password store could not be initialized.'),{status:503});
-    }
-    const admin=user;
-    try{
-      const url=String(process.env.SUPABASE_URL||'https://rhglnkldrydvrfnrxirg.supabase.co').trim();
-      const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||process.env.SUPABASE_PUBLISHABLE_KEY||'sb_publishable_DwN_VcnzkBqiABMr_1Sr_A_jhvJbASB').trim();
-      await audit({admin,supabase:client(url,key,user.username)},'admin_enter',{method:'password'});
-    }catch(_e){}
-    return new Response(JSON.stringify({ok:true,admin}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':sessionCookie(user.username)}});
-  }catch(e){return response(e.status||500,{ok:false,error:e.message||'Admin login failed'});}
+ if(request.method!=='POST')return response(405,{ok:false,error:'POST required'});
+ try{
+  const body=await request.json().catch(()=>({})),action=String(body.action||''),s=db();
+  if(action==='logout')return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':clearSessionCookie()}});
+  if(action==='session'){
+   const cookies=String(request.headers.get('cookie')||'');if(!cookies.includes('exc26_admin_session='))throw Object.assign(new Error('Admin login required.'),{status:401});
+   const {identifyAdmin}=await import('./_admin.js');const ctx=await identifyAdmin(request,body.username);return response(200,{ok:true,admin:ctx.admin});
+  }
+  const email=String(body.email||'').trim().toLowerCase();
+  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return response(400,{ok:false,error:'Enter a valid Gmail address.'});
+  if(action==='request_otp'){
+   const account=await s.from('admin_accounts').select('id,email,display_name,enabled').eq('email',email).eq('enabled',true).maybeSingle();
+   if(account.error)throw account.error;
+   if(!account.data)return response(200,{ok:true,message:'If this Gmail belongs to an enabled administrator, a 6-digit code has been sent.'});
+   const previous=await s.from('admin_login_otps').select('sent_at').eq('email',email).maybeSingle();if(previous.error)throw previous.error;
+   if(previous.data?.sent_at&&Date.now()-new Date(previous.data.sent_at).getTime()<60_000)return response(429,{ok:false,error:'Please wait 60 seconds before requesting another code.'});
+   const code=String(crypto.randomInt(0,1_000_000)).padStart(6,'0'),sentAt=new Date().toISOString();
+   const {sender,transporter}=await gmail(s);
+   await transporter.sendMail({from:sender,to:email,subject:'Your EXCELSIOR’27 admin login code',text:'Your EXCELSIOR’27 admin login code is '+code+'. It expires in 10 minutes. If you did not request this code, ignore this email.',html:'<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;background:#101820;color:#fff;border-radius:16px"><div style="font-size:13px;letter-spacing:3px;color:#9be7b0">EXCELSIOR’27 · ADMIN</div><h2>Login verification</h2><p>Your one-time login code is:</p><div style="font-size:34px;letter-spacing:9px;font-weight:700;padding:18px;background:#1d2b35;border-radius:10px;text-align:center">'+code+'</div><p>This code expires in 10 minutes. Do not share it with anyone.</p></div>'});
+   const saved=await s.from('admin_login_otps').upsert({email,code_hash:otpHash(email,code),sent_at:sentAt,expires_at:new Date(Date.now()+10*60_000).toISOString(),attempts:0,used_at:null},{onConflict:'email'});if(saved.error)throw saved.error;
+   return response(200,{ok:true,message:'If this Gmail belongs to an enabled administrator, a 6-digit code has been sent.'});
+  }
+  if(action==='verify_otp'){
+   const code=String(body.otp||'').trim();if(!/^\\d{6}$/.test(code))return response(400,{ok:false,error:'Enter the 6-digit code.'});
+   const account=await s.from('admin_accounts').select('id,email,display_name,enabled').eq('email',email).eq('enabled',true).maybeSingle();if(account.error)throw account.error;if(!account.data)return response(401,{ok:false,error:'Invalid or expired code.'});
+   const q=await s.from('admin_login_otps').select('code_hash,expires_at,attempts,used_at').eq('email',email).maybeSingle();if(q.error)throw q.error;const row=q.data;
+   if(!row||row.used_at||new Date(row.expires_at).getTime()<Date.now()||Number(row.attempts||0)>=5)return response(401,{ok:false,error:'Invalid or expired code. Request a new one.'});
+   if(!timingSafeHex(row.code_hash,otpHash(email,code))){await s.from('admin_login_otps').update({attempts:Number(row.attempts||0)+1}).eq('email',email).is('used_at',null);return response(401,{ok:false,error:'Invalid or expired code.'});}
+   const used=await s.from('admin_login_otps').update({used_at:new Date().toISOString()}).eq('email',email).is('used_at',null).lt('expires_at',new Date(Date.now()+1).toISOString()).lt('attempts',5).select('email').maybeSingle();if(used.error)throw used.error;if(!used.data)return response(409,{ok:false,error:'This code has already been used. Request a new one.'});
+   const admin={username:email,display_name:account.data.display_name||email,role:email===String(process.env.ADMIN_OWNER_EMAIL||'vijayahariharan1172007@gmail.com').trim().toLowerCase()?'owner':'admin',email:account.data.email,phone:'',id:account.data.id,enabled:true};
+   await audit({admin,supabase:s},'admin_enter',{method:'gmail_otp'});return new Response(JSON.stringify({ok:true,admin}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':sessionCookie(email)}});
+  }
+  return response(400,{ok:false,error:'Unsupported login action.'});
+ }catch(e){return response(e.status||500,{ok:false,error:e.message||'Admin login failed.'});}
 }
