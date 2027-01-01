@@ -9,13 +9,13 @@ async function gmail(s){let sender=String(process.env.GMAIL_SENDER||'').trim(),p
 export async function POST(request){
  if(request.method!=='POST')return response(405,{ok:false,error:'POST required'});
  try{
-  const body=await request.json().catch(()=>({})),action=String(body.action||''),s=db();
+  const body=await request.json().catch(()=>({})),action=String(body.action||'');
   if(action==='logout')return new Response(JSON.stringify({ok:true}),{status:200,headers:{'Content-Type':'application/json','Cache-Control':'no-store','Set-Cookie':clearSessionCookie()}});
   if(action==='session'){
    const cookies=String(request.headers.get('cookie')||'');if(!cookies.includes('exc26_admin_session='))throw Object.assign(new Error('Admin login required.'),{status:401});
    const {identifyAdmin}=await import('./_admin.js');const ctx=await identifyAdmin(request,body.username);return response(200,{ok:true,admin:ctx.admin});
   }
-  const email=String(body.email||'').trim().toLowerCase();
+  const s=db();\n  const email=String(body.email||'').trim().toLowerCase();
   if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return response(400,{ok:false,error:'Enter a valid Gmail address.'});
   if(action==='request_otp'){
    const account=await s.from('admin_accounts').select('id,email,display_name,enabled').eq('email',email).eq('enabled',true).maybeSingle();
@@ -24,9 +24,9 @@ export async function POST(request){
    const previous=await s.from('admin_login_otps').select('sent_at').eq('email',email).maybeSingle();if(previous.error)throw previous.error;
    if(previous.data?.sent_at&&Date.now()-new Date(previous.data.sent_at).getTime()<60_000)return response(429,{ok:false,error:'Please wait 60 seconds before requesting another code.'});
    const code=String(crypto.randomInt(0,1_000_000)).padStart(6,'0'),sentAt=new Date().toISOString();
+   const saved=await s.from('admin_login_otps').upsert({email,code_hash:otpHash(email,code),sent_at:sentAt,expires_at:new Date(Date.now()+10*60_000).toISOString(),attempts:0,used_at:null},{onConflict:'email'});if(saved.error)throw saved.error;
    const {sender,transporter}=await gmail(s);
    await transporter.sendMail({from:sender,to:email,subject:'Your EXCELSIOR’27 admin login code',text:'Your EXCELSIOR’27 admin login code is '+code+'. It expires in 10 minutes. If you did not request this code, ignore this email.',html:'<div style="font-family:Arial,sans-serif;max-width:520px;margin:auto;padding:28px;background:#101820;color:#fff;border-radius:16px"><div style="font-size:13px;letter-spacing:3px;color:#9be7b0">EXCELSIOR’27 · ADMIN</div><h2>Login verification</h2><p>Your one-time login code is:</p><div style="font-size:34px;letter-spacing:9px;font-weight:700;padding:18px;background:#1d2b35;border-radius:10px;text-align:center">'+code+'</div><p>This code expires in 10 minutes. Do not share it with anyone.</p></div>'});
-   const saved=await s.from('admin_login_otps').upsert({email,code_hash:otpHash(email,code),sent_at:sentAt,expires_at:new Date(Date.now()+10*60_000).toISOString(),attempts:0,used_at:null},{onConflict:'email'});if(saved.error)throw saved.error;
    return response(200,{ok:true,message:'If this Gmail belongs to an enabled administrator, a 6-digit code has been sent.'});
   }
   if(action==='verify_otp'){
