@@ -14,7 +14,7 @@ Administrators sign in using a one-time 6-digit code sent to their registered Gm
 4. Add these server environment variables in Vercel Project Settings → Environment Variables:
    - `SUPABASE_URL`
    - `SUPABASE_SERVICE_ROLE_KEY`
-   - `ADMIN_SESSION_SECRET` (at least 32 random characters)
+   - `ADMIN_SESSION_SECRET` (recommended; if omitted, the server-only Supabase secret key is used)
    - `ADMIN_OWNER_EMAIL` (optional; defaults to the current owner Gmail)
    - `GMAIL_SENDER`
    - `GMAIL_APP_PASSWORD`
