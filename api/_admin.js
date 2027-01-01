@@ -42,8 +42,12 @@ export async function identifyAdmin(request,username){
   const user=USERS.find(x=>x.username===data.u);
   if(!user)throw Object.assign(new Error('Invalid admin session.'),{status:401});
   if(username&&String(username).trim()!==user.username)throw Object.assign(new Error('Admin session/operator mismatch.'),{status:401});
-  let s=null;try{const c=env();s=client(c.url,c.key,user.username);}catch(_e){}
+  const c=env();const s=client(c.url,c.key,user.username);
   const admin={username:user.username,display_name:user.display_name,role:user.role,email:user.username==='exc26admin01'?'vijayahariharan1172007@gmail.com':user.username+'@excelsior26.local',phone:'',id:null,enabled:true};
+  const account=await s.from('admin_accounts').select('id,enabled').eq('email',admin.email).maybeSingle();
+  if(account.error)throw Object.assign(new Error('Administrator status could not be verified.'),{status:503});
+  if(account.data?.enabled===false)throw Object.assign(new Error('This administrator account has been disabled. Contact the owner.'),{status:403});
+  admin.id=account.data?.id||null;admin.enabled=account.data?.enabled!==false;
   return{admin,supabase:s,role:user.role};
 }
 
