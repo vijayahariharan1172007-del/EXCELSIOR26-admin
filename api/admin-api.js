@@ -22,7 +22,7 @@ export async function POST(request){
       return response(200,{ok:true,counts:counts.map(x=>x.count||0),events:events.data||[],admin:ctx.admin});
     }
 
-    const reads={audit_logs:'admin_audit',admin_credentials:'admin_accounts',brochure_info:'site_content',master_list:'master_registrations',event_list:'event_registrations',abstract_list:'abstract_submissions',profiles:'master_registrations',admins:'admin_accounts',site_content:'site_content',event_config:'registration_portals',team_members:'event_team_members',qr_queue:'qr_gmail_queue',email_queue:'outbound_email_queue',qr_logs:'qr_verifications'};
+    const reads={audit_logs:'admin_audit',admin_credentials:'admin_accounts',brochure_info:'site_content',master_list:'master_registrations',event_list:'event_registrations',abstract_list:'abstract_submissions',profiles:'master_registrations',admins:'admin_accounts',site_content:'site_content',text_overrides:'site_text_overrides',event_config:'registration_portals',team_members:'event_team_members',qr_queue:'qr_gmail_queue',email_queue:'outbound_email_queue',qr_logs:'qr_verifications'};
     if(action==='admin_credentials'){ return response(200,{ok:true,data:[{username:'exc26admin01',display_name:'Vijayahariharan',role:'owner'},{username:'exc26admin02',display_name:'Thangalakshmi',role:'admin'},{username:'exc26admin03',display_name:'Prabhanjani',role:'admin'},{username:'exc26admin04',display_name:'Arundhathi',role:'admin'},{username:'exc26admin05',display_name:'Sujay',role:'admin'},{username:'exc26admin06',display_name:'Sriraam',role:'admin'},{username:'exc26admin07',display_name:'Thejeswini',role:'admin'},{username:'exc26admin08',display_name:'Dr. Rajukumaran — Faculty',role:'admin'},{username:'exc26admin09',display_name:'Admin 09',role:'admin'},{username:'exc26admin10',display_name:'Admin 10',role:'admin'}]}); }
     if(action==='brochure_info'){ const url=s.storage.from('excelsior-brochure').getPublicUrl('brochure.pdf'); return response(200,{ok:true,url:url.data.publicUrl}); }
 if(action==='payment_settings'){
@@ -143,6 +143,29 @@ if(action==='payment_settings'){
       if(saved.error)throw saved.error;
       await audit(ctx,'site_asset_upload',{asset_key:assetKey});
       return response(200,{ok:true,asset_key:assetKey,url:publicUrl});
+    }
+
+    if(action==='text_override_save'){
+      const page_key=String(body.page_key||'').trim();
+      const selector=String(body.selector||'').trim();
+      const text_index=Number(body.text_index||0);
+      const value=String(body.value??'');
+      if(!/^[a-z0-9_-]{1,40}$/i.test(page_key))return response(400,{ok:false,error:'Use a valid page key such as events or registration.'});
+      if(!selector||selector.length>500)return response(400,{ok:false,error:'A CSS selector is required (maximum 500 characters).'});
+      if(!Number.isInteger(text_index)||text_index<0||text_index>100)return response(400,{ok:false,error:'Text node index must be between 0 and 100.'});
+      const r=await s.from('site_text_overrides').upsert({page_key,selector,text_index,value,updated_at:new Date().toISOString(),updated_by:ctx.admin.email},{onConflict:'page_key,selector,text_index'}).select('*').single();
+      if(r.error)throw r.error;
+      await audit(ctx,'site_text_override_save',{page_key,selector,text_index});
+      return response(200,{ok:true,data:r.data});
+    }
+
+    if(action==='text_override_delete'){
+      const page_key=String(body.page_key||'').trim(),selector=String(body.selector||'').trim(),text_index=Number(body.text_index||0);
+      if(!/^[a-z0-9_-]{1,40}$/i.test(page_key)||!selector||!Number.isInteger(text_index)||text_index<0)return response(400,{ok:false,error:'Invalid text override key.'});
+      const r=await s.from('site_text_overrides').delete().eq('page_key',page_key).eq('selector',selector).eq('text_index',text_index);
+      if(r.error)throw r.error;
+      await audit(ctx,'site_text_override_delete',{page_key,selector,text_index});
+      return response(200,{ok:true});
     }
 
     if(action==='content_create'){\n      const key=String(body.key||'').trim();const title=String(body.title||'').trim();if(!/^[a-z0-9][a-z0-9._-]{1,79}$/i.test(key)||!title)return response(400,{ok:false,error:'A valid unique key and title are required.'});const r=await s.from('site_content').insert({key,title,content:String(body.content||''),enabled:body.enabled!==false}).select('*').single();if(r.error)throw r.error;await audit(ctx,'site_content_create',{key});return response(200,{ok:true,data:r.data});\n    }\n\n    if(action==='content_update'){
