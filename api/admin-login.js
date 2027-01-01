@@ -50,6 +50,9 @@ export async function POST(request){
       if(boot.error)throw Object.assign(new Error('Password store could not be initialized.'),{status:503});
     }
     const admin=user;
+    const account=await store.from('admin_accounts').select('id,enabled').eq('email',admin.email).maybeSingle();
+    if(account.error)throw Object.assign(new Error('Administrator status could not be verified.'),{status:503});
+    if(account.data?.enabled===false)throw Object.assign(new Error('This administrator account has been disabled. Contact the owner.'),{status:403});
     try{
       const url=String(process.env.SUPABASE_URL||'https://rhglnkldrydvrfnrxirg.supabase.co').trim();
       const key=String(process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||'').trim();
