@@ -112,7 +112,7 @@ if(action==='payment_settings'){
     }
 
     if(action==='site_asset_upload'){
-      const allowed=new Set(['home_hero','symposium_1','symposium_2','junior_quiz','senior_quiz','quip_wars','lokid_loaded']);
+      const allowed=new Set(['home_hero','symposium_1','symposium_2','junior_quiz','senior_quiz','quip_wars','lokid_loaded','surprise_games']);
       const assetKey=String(body.asset_key||'');
       if(!allowed.has(assetKey))return response(400,{ok:false,error:'Unknown visual asset slot.'});
       const dataUrl=String(body.data_url||'');
