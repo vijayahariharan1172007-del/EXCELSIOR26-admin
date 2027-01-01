@@ -27,19 +27,16 @@ export async function POST(request){
     if(action==='admin_credentials'){ return response(200,{ok:true,data:[{username:'exc26admin01',display_name:'Vijayahariharan',role:'owner'},{username:'exc26admin02',display_name:'Thangalakshmi',role:'admin'},{username:'exc26admin03',display_name:'Prabhanjani',role:'admin'},{username:'exc26admin04',display_name:'Arundhathi',role:'admin'},{username:'exc26admin05',display_name:'Sujay',role:'admin'},{username:'exc26admin06',display_name:'Sriraam',role:'admin'},{username:'exc26admin07',display_name:'Thejeswini',role:'admin'},{username:'exc26admin08',display_name:'Dr. Rajukumaran — Faculty',role:'admin'},{username:'exc26admin09',display_name:'Admin 09',role:'admin'},{username:'exc26admin10',display_name:'Admin 10',role:'admin'}]}); }
     if(action==='brochure_info'){ const url=s.storage.from('excelsior-brochure').getPublicUrl('brochure/excelsior27-brochure.pdf'); return response(200,{ok:true,url:url.data.publicUrl}); }
 if(action==='payment_settings'){
-      try{
-        const r=await s.from('site_content').select('key,title,content,enabled,updated_at').eq('key','payment_settings').limit(1);
-        if(r.error) throw r.error;
-        if(r.data?.[0]) return response(200,{ok:true,data:r.data[0]});
-        const legacy=await s.from('system_settings').select('value_json').eq('key','payment_upi_id').maybeSingle();
-        if(legacy.error) throw legacy.error;
-        const saved=legacy.data?.value_json;
-        const upi=typeof saved==='string'?saved:String(saved?.upi_id||saved?.value||'').trim();
-        return response(200,{ok:true,data:{key:'payment_settings',title:'Payment Settings',content:JSON.stringify({upi_id:upi,qr:''}),enabled:true}});
-      }catch(e){
-        console.error('payment_settings read failed:',e);
-        return response(200,{ok:true,data:{key:'payment_settings',title:'Payment Settings',content:JSON.stringify({upi_id:'',qr:''}),enabled:true}});
+      const legacy=await s.from('system_settings').select('value_json').eq('key','payment_upi_id').maybeSingle();
+      if(legacy.error)throw legacy.error;
+      const saved=legacy.data?.value_json;
+      let upi=typeof saved==='string'?saved:String(saved?.upi_id||saved?.value||'').trim();
+      if(!upi){
+        const current=await s.from('site_content').select('content').eq('key','payment_settings').maybeSingle();
+        if(current.error)throw current.error;
+        try{upi=JSON.parse(current.data?.content||'{}').upi_id||''}catch(_e){}
       }
+      return response(200,{ok:true,data:{key:'payment_settings',title:'Payment Settings',content:JSON.stringify({upi_id:upi,qr:''}),enabled:true}});
     }
     if(action==='payment_settings_update'){
       const upi=String(body.upi_id||'').trim();
