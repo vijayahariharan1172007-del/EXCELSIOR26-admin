@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { response,identifyAdmin,audit,methodGuard } from './_admin.js';
 
 export async function POST(request){
@@ -194,6 +195,26 @@ if(action==='payment_settings'){
       return response(200,{ok:true,url:pub.data.publicUrl});
     }
 
+    if(action==='qr_regenerate'){
+      const id=String(body.master_registration_id||'');
+      if(!id)return response(400,{ok:false,error:'Master registration is required.'});
+      const person=await s.from('master_registrations').select('id,master_id,full_name,email').eq('id',id).maybeSingle();
+      if(person.error)throw person.error;
+      if(!person.data)return response(404,{ok:false,error:'Master registration not found.'});
+      const current=await s.from('qr_credentials').select('id,qr_status').eq('master_id',person.data.master_id).maybeSingle();
+      if(current.error)throw current.error;
+      const token=crypto.randomBytes(24).toString('hex');
+      let saved;
+      if(current.data){
+        saved=await s.from('qr_credentials').update({token,qr_status:'active',generated_at:new Date().toISOString(),last_sent_at:null,sent_count:0}).eq('id',current.data.id).select('id,token,qr_status').single();
+      }else{
+        saved=await s.from('qr_credentials').insert({master_id:person.data.master_id,token,qr_status:'active'}).select('id,token,qr_status').single();
+      }
+      if(saved.error)throw saved.error;
+      await audit(ctx,'qr_regenerated',{master_id:person.data.master_id});
+      return response(200,{ok:true,data:{...person.data,qr:saved.data}});
+    }
+
     if(action==='qr_prepare'){
       const ids=Array.isArray(body.master_ids)?body.master_ids.map(String):[];
       if(!ids.length) return response(400,{ok:false,error:'No recipients selected'});\n      if(ids.length>100) return response(400,{ok:false,error:'Send QR emails in batches of 100 or fewer.'});
@@ -203,7 +224,7 @@ if(action==='payment_settings'){
       for(const p of people.data||[]){
         let q=await s.from('qr_credentials').select('id,token,qr_status').eq('master_id',p.master_id).maybeSingle();
         if(q.error) throw q.error;
-        if(!q.data){q=await s.from('qr_credentials').insert({master_id:p.master_id}).select('id,token,qr_status').single(); if(q.error) throw q.error;}
+        if(!q.data){q=await s.from('qr_credentials').insert({master_id:p.master_id}).select('id,token,qr_status').single(); if(q.error) throw q.error;}else if(q.data.qr_status==='revoked'){q=await s.from('qr_credentials').update({token:crypto.randomBytes(24).toString('hex'),qr_status:'active',generated_at:new Date().toISOString(),last_sent_at:null,sent_count:0}).eq('id',q.data.id).select('id,token,qr_status').single();if(q.error)throw q.error;}
         out.push({...p,qr:q.data});
       }
       return response(200,{ok:true,data:out});
