@@ -63,7 +63,8 @@ if(action==='payment_settings'){
     if(reads[action]){
       const table=reads[action];
       let q=s.from(table).select('*').limit(1000);
-      if(table!=='admin_accounts') q=q.order('created_at',{ascending:false});
+      if(table==='site_text_overrides') q=q.order('updated_at',{ascending:false});
+      else if(table!=='admin_accounts') q=q.order('created_at',{ascending:false});
       const r=await q; if(r.error) throw r.error;
       return response(200,{ok:true,data:r.data||[]});
     }
