@@ -40,7 +40,10 @@ export async function POST(request){
     let user=meta;
     if(stored.data?.password_hash){
       if(!verifyPasswordHash(password,stored.data.password_hash))throw Object.assign(new Error('Invalid username or password.'),{status:401});
-      if(!String(stored.data.password_hash).startsWith('scrypt
+      if(!String(stored.data.password_hash).startsWith('scrypt$')){
+        const upgraded=await store.from('admin_credentials').update({password_hash:hashPassword(password),updated_at:new Date().toISOString()}).eq('username',username);
+        if(upgraded.error)throw Object.assign(new Error('Password hash upgrade failed. Please try again.'),{status:503});
+      }
     }else{
       user=authenticateAdmin(username,password);
       const boot=await store.from('admin_credentials').insert({username,password_hash:hashPassword(password)});
