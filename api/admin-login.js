@@ -16,7 +16,7 @@ export async function POST(request){
    const {identifyAdmin}=await import('./_admin.js');const ctx=await identifyAdmin(request,body.username);return response(200,{ok:true,admin:ctx.admin});
   }
   const s=db();\n  const email=String(body.email||'').trim().toLowerCase();
-  if(!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email))return response(400,{ok:false,error:'Enter a valid Gmail address.'});
+  if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email))return response(400,{ok:false,error:'Enter a valid Gmail address.'});
   if(action==='request_otp'){
    const account=await s.from('admin_accounts').select('id,email,display_name,enabled').eq('email',email).eq('enabled',true).maybeSingle();
    if(account.error)throw account.error;
@@ -30,7 +30,7 @@ export async function POST(request){
    return response(200,{ok:true,message:'If this Gmail belongs to an enabled administrator, a 6-digit code has been sent.'});
   }
   if(action==='verify_otp'){
-   const code=String(body.otp||'').trim();if(!/^\\d{6}$/.test(code))return response(400,{ok:false,error:'Enter the 6-digit code.'});
+   const code=String(body.otp||'').trim();if(!/^\d{6}$/.test(code))return response(400,{ok:false,error:'Enter the 6-digit code.'});
    const account=await s.from('admin_accounts').select('id,email,display_name,enabled').eq('email',email).eq('enabled',true).maybeSingle();if(account.error)throw account.error;if(!account.data)return response(401,{ok:false,error:'Invalid or expired code.'});
    const q=await s.from('admin_login_otps').select('code_hash,expires_at,attempts,used_at').eq('email',email).maybeSingle();if(q.error)throw q.error;const row=q.data;
    if(!row||row.used_at||new Date(row.expires_at).getTime()<Date.now()||Number(row.attempts||0)>=5)return response(401,{ok:false,error:'Invalid or expired code. Request a new one.'});
