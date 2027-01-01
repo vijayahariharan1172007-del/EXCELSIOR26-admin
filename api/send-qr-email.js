@@ -4,7 +4,26 @@ import crypto from 'node:crypto';
 import { response,identifyAdmin,audit } from './_admin.js';
 
 const replaceAll=(text,values)=>String(text||'').replace(/{{(name|master_id|email)}}/g,(_,k)=>values[k]??'');
-function signQrView(masterId){const secret=String(process.env.EMAIL_VERIFICATION_SECRET||'').trim();if(secret.length<32)throw new Error('EMAIL_VERIFICATION_SECRET must match the public website environment and contain at least 32 characters.');const payload=Buffer.from(JSON.stringify({kind:'qr-view',masterId:String(masterId),exp:Date.now()+30*24*60*60*1000,nonce:crypto.randomBytes(12).toString('hex')})).toString('base64url');const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64url');return payload+'.'+signature;}
+async function signQrView(s,masterId){
+  const row=await s.from('system_settings').select('value_json').eq('key','email_verification_secret').maybeSingle();
+  if(row.error)throw row.error;
+  let secret=row.data?.value_json;
+  if(secret&&typeof secret==='object'&&secret.encrypted===true){
+    const encryptionSecret=String(process.env.CONFIG_ENCRYPTION_SECRET||'').trim();
+    if(!encryptionSecret)throw new Error('CONFIG_ENCRYPTION_SECRET is required to read the shared QR signing secret.');
+    try{
+      const key=crypto.createHash('sha256').update(encryptionSecret).digest();
+      const decipher=crypto.createDecipheriv('aes-256-gcm',key,Buffer.from(secret.iv,'base64url'));
+      decipher.setAuthTag(Buffer.from(secret.tag,'base64url'));
+      secret=Buffer.concat([decipher.update(Buffer.from(secret.data,'base64url')),decipher.final()]).toString('utf8');
+    }catch{throw new Error('Unable to decrypt the public website QR signing secret. Check CONFIG_ENCRYPTION_SECRET.');}
+  }else if(secret&&typeof secret==='object')secret=secret.value??secret.secret??'';
+  secret=String(secret||process.env.EMAIL_VERIFICATION_SECRET||'').trim();
+  if(!secret)throw new Error('EMAIL_VERIFICATION_SECRET is not configured in the public website or admin environment.');
+  const payload=Buffer.from(JSON.stringify({kind:'qr-view',masterId:String(masterId),exp:Date.now()+30*24*60*60*1000,nonce:crypto.randomBytes(12).toString('hex')})).toString('base64url');
+  const signature=crypto.createHmac('sha256',secret).update(payload).digest('base64').replace(/\\+/g,'-').replace(/\\//g,'_').replace(/=+$/,'');
+  return payload+'.'+signature;
+}
 
 export default async function handler(request){
   if(request.method!=='POST') return response(405,{ok:false,error:'POST required'});
@@ -32,7 +51,7 @@ export default async function handler(request){
       const cred=await s.from('qr_credentials').select('token').eq('id',row.qr_credential_id).maybeSingle();
       if(cred.error) throw cred.error;
       if(!cred.data?.token)throw new Error('QR secret key is not available for '+row.master_id+'.');
-      const view=signQrView(row.master_id);const qrLink=base+'/qr-code.html?view='+encodeURIComponent(view);
+      const view=await signQrView(s,row.master_id);const qrLink=base+'/qr-code.html?view='+encodeURIComponent(view);
       const html=replaceAll(row.body_html,{name,master_id:row.master_id,email});
       const mail=await transporter.sendMail({from:sender,to:email,subject:replaceAll(row.subject,{name,master_id:row.master_id,email}),text:replaceAll(row.body_html,{name,master_id:row.master_id,email})+"\n\nOpen your private QR: "+qrLink+"\nKeep this link private.",html:`<div style="font-family:Arial,sans-serif;white-space:pre-wrap">${html}</div><p><a href="${qrLink}" style="display:inline-block;padding:14px 20px;background:#8cff9e;color:#061008;text-decoration:none;font-weight:700;border-radius:8px">OPEN PRIVATE QR</a></p><p>Keep this link private and show the QR only to an authorised EXCELSIOR'27 admin.</p>`})
       await s.from('qr_gmail_queue').update({status:'sent',sent_at:new Date().toISOString(),error_message:null}).eq('id',row.id);
