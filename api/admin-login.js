@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { response,authenticateAdmin,identifyAdmin,audit,sessionCookie,clearSessionCookie,client } from './_admin.js';
-function hashPassword(password){const salt=crypto.randomBytes(16);const derived=crypto.scryptSync(String(password),salt,64);return 'scrypt
+function hashPassword(password){const salt=crypto.randomBytes(16);const derived=crypto.scryptSync(String(password),salt,64);return 'scrypt$'+salt.toString('hex')+'$'+derived.toString('hex')}
+function verifyPasswordHash(password,passwordHash){const stored=String(passwordHash||'');if(stored.startsWith('scrypt$')){const parts=stored.split('$');if(parts.length!==3)return false;try{const salt=Buffer.from(parts[1],'hex'),expected=Buffer.from(parts[2],'hex');if(salt.length!==16||expected.length!==64)return false;return crypto.timingSafeEqual(crypto.scryptSync(String(password),salt,64),expected)}catch{return false}}const actual=Buffer.from(crypto.createHash('sha256').update(String(password)).digest('hex'));const expected=Buffer.from(stored);return actual.length===expected.length&&crypto.timingSafeEqual(actual,expected)}
 function normalizeUsername(username){const value=String(username||'').trim().toLowerCase();return value==='vijayahariharan1172007@gmail.com'?'exc26admin01':value}
 function operatorMeta(username){username=normalizeUsername(username);const i=Number(String(username||'').replace('exc26admin',''));if(!i||i<1||i>10)return null;return{username:'exc26admin'+String(i).padStart(2,'0'),display_name:'EXCELSIOR Admin '+String(i).padStart(2,'0'),role:i===1?'owner':'admin',email:i===1?'vijayahariharan1172007@gmail.com':'exc26admin'+String(i).padStart(2,'0')+'@excelsior26.local',phone:'',id:null,enabled:true};}
 
