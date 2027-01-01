@@ -15,7 +15,8 @@ export async function POST(request){
    const cookies=String(request.headers.get('cookie')||'');if(!cookies.includes('exc26_admin_session='))throw Object.assign(new Error('Admin login required.'),{status:401});
    const {identifyAdmin}=await import('./_admin.js');const ctx=await identifyAdmin(request,body.username);return response(200,{ok:true,admin:ctx.admin});
   }
-  const s=db();\n  const email=String(body.email||'').trim().toLowerCase();
+  const s=db();
+  const email=String(body.email||'').trim().toLowerCase();
   if(!/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email))return response(400,{ok:false,error:'Enter a valid Gmail address.'});
   if(action==='request_otp'){
    const account=await s.from('admin_accounts').select('id,email,display_name,enabled').eq('email',email).eq('enabled',true).maybeSingle();
