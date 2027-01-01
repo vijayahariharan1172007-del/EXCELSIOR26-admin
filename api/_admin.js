@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 
 const SESSION_COOKIE='exc26_admin_session';
 const SESSION_TTL=8*60*60;
-function secret(){const value=String(process.env.ADMIN_SESSION_SECRET||'').trim();if(value.length<32)throw new Error('ADMIN_SESSION_SECRET must be configured with at least 32 characters.');return value}
+function secret(){const value=String(process.env.ADMIN_SESSION_SECRET||process.env.SUPABASE_SERVICE_ROLE_KEY||process.env.SUPABASE_SECRET_KEY||'').trim();if(value.length<32)throw new Error('ADMIN_SESSION_SECRET must be configured with at least 32 characters.');return value}
 function sign(value){return crypto.createHmac('sha256',secret()).update(value).digest('base64url')}
 function issueSession(email){const payload=Buffer.from(JSON.stringify({e:email,x:Math.floor(Date.now()/1000)+SESSION_TTL})).toString('base64url');return payload+'.'+sign(payload)}
 function parseCookies(request){return Object.fromEntries(String(request.headers.get('cookie')||'').split(';').map(x=>x.trim()).filter(Boolean).map(x=>{const i=x.indexOf('=');return i<0?[x,'']:[x.slice(0,i),decodeURIComponent(x.slice(i+1))]}))}
