@@ -1,6 +1,6 @@
 import nodemailer from 'nodemailer';
 
-import { response,requireAdmin,audit } from './_admin.js';
+import { response,identifyAdmin,audit } from './_admin.js';
 
 const replaceAll=(text,values)=>String(text||'').replace(/\\{\\{(name|master_id|email)\\}\\}/g,(_,k)=>values[k]??'');
 
@@ -8,7 +8,7 @@ export default async function handler(request){
   if(request.method!=='POST') return response(405,{ok:false,error:'POST required'});
   try{
     const body=await request.json().catch(()=>({}));
-    const ctx=await requireAdmin(request,'admin');
+    const ctx=await identifyAdmin(request,body.username);
     const ids=Array.isArray(body.queue_ids)?body.queue_ids.map(String):[];
     if(!ids.length) return response(400,{ok:false,error:'No queue records selected'});
     const s=ctx.supabase;
@@ -39,6 +39,6 @@ export default async function handler(request){
       results.push({id:row.id,messageId:mail.messageId,status:'sent'});
     }
     await audit(ctx,'qr_email_sent',{count:results.length});
-    return response(200,{ok:true,data:results});
+    return response(200,{ok:true,data:results,failed:results.filter(x=>x.status==='failed').length});
   }catch(e){return response(e.status||500,{ok:false,error:e.message||'QR email failed'});}
 }
