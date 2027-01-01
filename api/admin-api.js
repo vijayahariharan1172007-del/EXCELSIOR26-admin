@@ -145,6 +145,20 @@ if(action==='payment_settings'){
       return response(200,{ok:true,asset_key:assetKey,url:publicUrl});
     }
 
+    if(action==='outbound_email_resend'){
+      const id=String(body.id||'').trim();
+      if(!id)return response(400,{ok:false,error:'Email queue ID is required.'});
+      const current=await s.from('outbound_email_queue').select('id,status,recipient_email,subject').eq('id',id).maybeSingle();
+      if(current.error)throw current.error;
+      if(!current.data)return response(404,{ok:false,error:'Email queue item not found.'});
+      if(current.data.status!=='failed')return response(409,{ok:false,error:'Only failed emails can be manually resent.'});
+      const saved=await s.from('outbound_email_queue').update({status:'pending',attempts:0,next_attempt_at:new Date().toISOString(),last_error:null,admin_notified_at:null}).eq('id',id).eq('status','failed').select('id,status,recipient_email,subject').maybeSingle();
+      if(saved.error)throw saved.error;
+      if(!saved.data)return response(409,{ok:false,error:'The email status changed before it could be requeued. Refresh and try again.'});
+      await audit(ctx,'outbound_email_resend',{id,recipient_email:current.data.recipient_email,subject:current.data.subject});
+      return response(200,{ok:true,data:saved.data,message:'Email requeued. The scheduled Gmail worker will retry it.'});
+    }
+
     if(action==='text_override_save'){
       const page_key=String(body.page_key||'').trim();
       const selector=String(body.selector||'').trim();
