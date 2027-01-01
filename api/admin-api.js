@@ -44,7 +44,7 @@ if(action==='payment_settings'){
     if(action==='payment_settings_update'){
       const upi=String(body.upi_id||'').trim();
       const qr=String(body.qr||'').trim();
-      if(!/^[^\\s@]+@[^\\s@]+$/.test(upi)) return response(400,{ok:false,error:'Enter a valid UPI ID.'});
+      if(!/^[^\s@]+@[^\s@]+$/.test(upi)) return response(400,{ok:false,error:'Enter a valid UPI ID.'});
       if(qr&&!/^((https?:\/\/)|data:image\/(png|jpeg|webp);base64,)/i.test(qr)) return response(400,{ok:false,error:'Payment QR must be an image URL or PNG/JPG/WebP image.'});
       if(qr.startsWith('data:')&&qr.length>1400000) return response(413,{ok:false,error:'QR image is too large. Keep it under 1 MB.'});
       const content=JSON.stringify({upi_id:upi,qr});
