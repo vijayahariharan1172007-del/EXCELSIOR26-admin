@@ -32,7 +32,7 @@ async function verifyLoginOtp(email,otp){const r=await fetch('/api/admin-login',
 async function restoreSession(){const username=sessionStorage.getItem('exc26_operator')||'';const r=await fetch('/api/admin-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'session',username})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error||'Session expired.');currentOperator=j.admin.username;sessionStorage.setItem('exc26_operator',currentOperator);return j.admin}
 async function logout(){try{await fetch('/api/admin-login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'logout'}),keepalive:true})}catch(_e){}currentOperator='';sessionStorage.removeItem('exc26_operator');authLost()}
 async function call(action,payload={}){
- const endpoint=action==='overview'?'/api/admin-overview':'/api/admin-api';
+ const endpoint='/api/admin-api';
  const r=await fetch(endpoint,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,username:currentOperator,...payload})});
  const raw=await r.text();
  let j={};
